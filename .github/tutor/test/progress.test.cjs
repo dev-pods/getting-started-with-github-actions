@@ -64,6 +64,7 @@ function fakeGitHub(state, config = stages().ci) {
     { id: 2, user: { login: 'participante' }, body: 'Minha pergunta, não substitua.' },
   ];
   const actions = [];
+  const workflowStates = {};
   const outputs = {};
   const failures = [];
   const core = {
@@ -98,13 +99,25 @@ function fakeGitHub(state, config = stages().ci) {
         { name: 'Testes (Node 24)', conclusion: 'success' },
         { name: 'Testes (Node 26)', conclusion: 'success' },
       ],
-      enableWorkflow: async ({ workflow_id }) => { actions.push(`enable:${workflow_id}`); },
-      disableWorkflow: async ({ workflow_id }) => { actions.push(`disable:${workflow_id}`); },
+      getWorkflow: async ({ workflow_id }) => ({
+        data: { state: workflowStates[workflow_id] ?? 'active' },
+      }),
+      enableWorkflow: async ({ workflow_id }) => {
+        workflowStates[workflow_id] = 'active';
+        actions.push(`enable:${workflow_id}`);
+      },
+      disableWorkflow: async ({ workflow_id }) => {
+        if (workflowStates[workflow_id] && workflowStates[workflow_id] !== 'active') {
+          throw new Error('Unable to disable a workflow that is not active.');
+        }
+        workflowStates[workflow_id] = 'disabled_manually';
+        actions.push(`disable:${workflow_id}`);
+      },
     },
   };
   return {
     github: { rest, paginate: async (method, args) => method(args) },
-    issue, comments, actions, outputs, failures, core,
+    issue, comments, actions, outputs, failures, core, workflowStates,
   };
 }
 
@@ -258,6 +271,26 @@ test('a conclusão retoma depois de atualizar o README sem perder a evidência',
   await finish({ ...fake, context });
   assert.equal(readState(fake.issue).step, 6);
   assert.equal(bot(fake, 'finished').length, 1);
+});
+
+test('a conclusão avança mesmo quando workflows já foram desabilitados', async (t) => {
+  environment(t, 'EVIDENCE', JSON.stringify(evidence));
+  const fake = fakeGitHub({ step: 5, completion: evidence });
+  fake.workflowStates['0-start-exercise.yml'] = 'disabled_manually';
+  fake.workflowStates['5-step.yml'] = 'disabled_inactivity';
+  await finish({ ...fake, context });
+  assert.equal(readState(fake.issue).step, 6);
+  assert.equal(fake.workflowStates['6-step.yml'], 'active');
+  assert.ok(!fake.actions.includes('disable:0-start-exercise.yml'));
+  assert.ok(!fake.actions.includes('disable:5-step.yml'));
+});
+
+test('falhas ao consultar o estado de um workflow não são ignoradas', async (t) => {
+  environment(t, 'EVIDENCE', JSON.stringify(evidence));
+  const fake = fakeGitHub({ step: 5, completion: evidence });
+  fake.github.rest.actions.getWorkflow = async () => { throw new Error('API indisponível'); };
+  await assert.rejects(finish({ ...fake, context }), /API indisponível/);
+  assert.equal(readState(fake.issue).step, 5);
 });
 
 test('só o Passo 5 conclui o exercício e só o Passo 6 encerra o desafio', async (t) => {

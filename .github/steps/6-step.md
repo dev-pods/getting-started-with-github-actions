@@ -129,6 +129,7 @@ Uma action **local** fica no nosso repositório, não em um repositório externo
 - Não remova `npm test` nem `npm run build`: somente a preparação foi extraída.
 - O tutor precisa da refatoração **mergeada e publicada**. Um CI verde apenas em `composite-action` ainda não encerra o desafio.
 - Se a publicação final passou e a confirmação não apareceu, use **Actions → Passo 6 → Run workflow → main**.
+- Se a execução do Passo 6 ficar verde, mas **Avaliar atividade** aparecer como **Skipped**, confira em **Actions → Passo 5** se a conclusão falhou e peça ajuda ao responsável pelo exercício. A execução verde, nesse caso, não avaliou o desafio.
 
 </details>
 
