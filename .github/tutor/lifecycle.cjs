@@ -12,13 +12,25 @@ function values(context, issue, state) {
 }
 
 async function workflow(github, context, step, enable) {
-  await github.rest.actions[enable ? 'enableWorkflow' : 'disableWorkflow']({
-    ...context.repo, workflow_id: `${step}-step.yml`,
-  });
+  const workflow_id = `${step}-step.yml`;
+  if (enable) {
+    await github.rest.actions.enableWorkflow({ ...context.repo, workflow_id });
+  } else {
+    await disableWorkflow(github, context, workflow_id);
+  }
+}
+
+async function disableWorkflow(github, context, workflow_id) {
+  const { data } = await github.rest.actions.getWorkflow({ ...context.repo, workflow_id });
+  if (data.state === 'active') {
+    await github.rest.actions.disableWorkflow({ ...context.repo, workflow_id });
+  } else if (data.state !== 'disabled_manually' && data.state !== 'disabled_inactivity') {
+    throw new Error(`Estado inesperado do workflow ${workflow_id}: ${data.state}`);
+  }
 }
 
 async function disableStart(github, context) {
-  await github.rest.actions.disableWorkflow({ ...context.repo, workflow_id: '0-start-exercise.yml' });
+  await disableWorkflow(github, context, '0-start-exercise.yml');
 }
 
 async function writeReadme(github, context, content, message) {
